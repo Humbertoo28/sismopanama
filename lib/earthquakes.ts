@@ -139,11 +139,19 @@ export function awaitsConfirmation(event: Earthquake) {
   return !isIgcConfirmed(event);
 }
 
-// Sismos posteriores al 9 de octubre pero independientes del terremoto M 7.7 de Azuero (otra falla).
+// Sismos posteriores al 9 de octubre pero independientes del terremoto M 7.7 de Azuero (otra falla o zona).
 //  - igc:1793831894 / emsc:2085443 — M 3.9 del 4 de nov de 2026, 5:38 p. m., 6 km al NO de Arraiján (falla de Pedro Miguel).
+//  - us6000uf4v / igc:1796233514 / emsc:2098693 — 2 de dic de 2026, 12:45 p. m.: M 5.6 según el IGC (preliminar; USGS y EMSC: M 5.0 Mww/mw).
+//    Epicentro en la frontera Panamá-Colombia (el IGC lo localiza «en Región Fronteriza Panamá-Colombia a 47 km al noreste de La Palma»; el EMSC,
+//    «PANAMA-COLOMBIA BORDER REGION»), a unos 350 km del epicentro del M 7.7 y 54 días después. La ruptura del M 7.7 midió unos 55 × 34 km
+//    (modelo de falla finita del USGS) y la ventana de réplicas de Gardner y Knopoff (1974) para un M 7.7 es de unos 86 km. No se afirma qué
+//    falla lo causó: no hay fuente.
 export const INDEPENDENT_EVENTS: Record<string, string> = {
   "igc:1793831894": "Falla de Pedro Miguel",
   "emsc:2085443": "Falla de Pedro Miguel",
+  "us6000uf4v": "Frontera Panamá-Colombia",
+  "igc:1796233514": "Frontera Panamá-Colombia",
+  "emsc:2098693": "Frontera Panamá-Colombia",
 };
 
 export function independentEventNote(event: Earthquake): string | null {
