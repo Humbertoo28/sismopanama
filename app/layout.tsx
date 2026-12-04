@@ -53,8 +53,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   // Las dos fuentes se precargan con react-dom (una sola etiqueta cada una): como <link> en el <head>, React las dejaba dos veces.
   preload("/fonts/dm-sans-latin.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   preload("/fonts/space-grotesk-latin.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+  // data-scroll-behavior="smooth" en <html>: globals.css pone `scroll-behavior: smooth` (para los enlaces #ancla). Desde Next.js 16 el enrutador ya no lo
+  // desactiva solo al cambiar de página: sin este atributo, «subir al inicio» se vuelve una animación que se interrumpe y la página nueva se abre en la
+  // misma posición que tenía la anterior (p. ej., /falla-pedro-miguel desde el cuadro de fallas de la portada, que quedaba abierta por abajo). Con él, Next
+  // lo apaga solo durante el cambio de página y lo deja suave en el resto.
   return (
-    <html lang="es-PA" suppressHydrationWarning>
+    <html lang="es-PA" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         {/* El manifiesto, el ícono, el título y la barra de estado de la app salen de `metadata` y `viewport`; aquí solo va lo que Next
             no emite: la marca antigua de Safari para instalar la web como app. */}
