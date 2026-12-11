@@ -16,9 +16,9 @@ export const ANNOUNCEMENT_ID = "anuncio-mantenimiento-clave-v1-2026-12-11";
 const CLAIM_ID = `broadcast:${ANNOUNCEMENT_ID}`;
 const AUDIENCE_MIN_MAGNITUDE = 10;
 const BUDGET_MS = 100_000;
-// No se envía antes de las 8:00 a. m. del 11 de diciembre en Panamá (UTC−5, sin horario de verano) = 13:00 UTC: es un aviso con sonido
-// del sistema y no debe despertar a nadie.
-export const NOT_BEFORE_MS = Date.parse("2026-12-11T13:00:00Z");
+// Hora mínima de envío. Se había fijado a las 8:00 a. m. de Panamá (13:00 UTC) para no despertar a nadie con el sonido del sistema, pero quien
+// administra el sitio pidió enviarlo de inmediato (11 de diciembre, ~6:25 a. m.): 11:00 UTC (6:00 a. m. en Panamá, UTC−5, sin horario de verano).
+export const NOT_BEFORE_MS = Date.parse("2026-12-11T11:00:00Z");
 
 export const ANNOUNCEMENT_PAYLOAD: WebPushPayload = {
   title: "Mantenimiento de Ojo Panamá",
