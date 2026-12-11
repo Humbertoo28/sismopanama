@@ -1,6 +1,7 @@
 import https from "node:https";
 import webPush from "web-push";
 import { getSupabaseServerClient } from "./supabase";
+import { migrationFor, type MigrationOffer } from "./push-migration";
 
 // Claves VAPID (firman cada aviso). Solo vienen de las variables de entorno, nunca del código.
 // Para cambiar de clave sin cortar las alertas conviven dos: «v1» (VAPID_PRIVATE_KEY y NEXT_PUBLIC_VAPID_PUBLIC_KEY) y «v2»
@@ -56,6 +57,8 @@ export type WebPushPayload = {
   lat?: number;
   lng?: number;
   depth?: number;
+  // Oferta de cambio de clave para el service worker del teléfono (ver lib/push-migration.ts). Solo la añade broadcastPush, por destinatario.
+  migrate?: MigrationOffer;
 };
 
 export type PushSubscriptionRecord = {
@@ -246,6 +249,7 @@ export async function broadcastPush(
   // Suscripciones que llegaron con la otra clave (la guardada era incorrecta): se corrige su vapid_key al final.
   const fixedKeys: Record<VapidKeyId, string[]> = { v1: [], v2: [] };
   const byKey: Record<string, number> = {};
+  let offered = 0; // suscripciones a las que se les ofreció migrar de clave (lib/push-migration.ts)
   // Qué respondió cada servicio (Apple, Google...) para poder ver por qué un celular no recibe: "apple:201",
   // "apple:403", "fcm:410"... Sin esto un envío rechazado era invisible.
   const outcomes: Record<string, number> = {};
@@ -267,9 +271,12 @@ export async function broadcastPush(
     while (next < subs.length && Date.now() - startedAt < budgetMs) {
       const row = subs[next++];
       const stored = row.vapid_key ?? "v1";
+      // Con el porcentaje de migración en 0 (lo normal) esto es null y el aviso es exactamente el mismo para todos.
+      const migrate = migrationFor(row, stored, serviceOf(row.endpoint), CURRENT_VAPID);
+      if (migrate) offered++;
       const res = await sendWebPushToSubscription(
         { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth },
-        payload,
+        migrate ? { ...payload, migrate } : payload,
         stored,
       );
       byKey[stored] = (byKey[stored] ?? 0) + 1;
@@ -323,6 +330,6 @@ export async function broadcastPush(
   const unsent = subs.length - next;
   if (unsent > 0) console.error(`[push] TIEMPO AGOTADO en ${payload.id ?? "?"}: ${unsent} de ${subs.length} dispositivos quedaron sin aviso`);
 
-  console.log(`[push] ${payload.id ?? "?"} M${payload.magnitude ?? "?"}: ${sent}/${subs.length} aceptados, ${failed} rechazados, ${cleaned} dados de baja${unread ? `, ${unread} sin leer` : ""}`, JSON.stringify(outcomes), "claves", JSON.stringify(byKey), errorSamples.length ? JSON.stringify(errorSamples) : "");
+  console.log(`[push] ${payload.id ?? "?"} M${payload.magnitude ?? "?"}: ${sent}/${subs.length} aceptados, ${failed} rechazados, ${cleaned} dados de baja${unread ? `, ${unread} sin leer` : ""}${offered ? `, migración ofrecida a ${offered}` : ""}`, JSON.stringify(outcomes), "claves", JSON.stringify(byKey), errorSamples.length ? JSON.stringify(errorSamples) : "");
   return { total: subs.length, sent, failed, cleaned, unsent, unread, readFailed: false, outcomes };
 }

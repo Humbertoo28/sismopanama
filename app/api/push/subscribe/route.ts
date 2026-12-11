@@ -16,9 +16,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Acceso no autorizado" }, { status: 403 });
   }
 
-  // Rate limiting para prevenir saturación de la base de datos (15 suscripciones/min por IP)
+  // Rate limiting para prevenir saturación de la base de datos (15 suscripciones/min por IP).
+  // Las migraciones de clave que hace el service worker al recibir un aviso (lib/push-migration.ts) llegan todas a la vez y desde las
+  // redes de los operadores móviles, donde decenas de teléfonos comparten una IP: tienen su propio cupo, más amplio. Si una se rechazara,
+  // ese teléfono quedaría sin registrar (ya cambió de suscripción) hasta que alguien abra la página.
   const clientIp = getClientIp(req);
-  const limit = checkRateLimit(`sub:${clientIp}`, 15, 60_000);
+  const swapping = req.headers.get("x-push-migration") === "1";
+  const limit = swapping ? checkRateLimit(`sub-swap:${clientIp}`, 200, 60_000) : checkRateLimit(`sub:${clientIp}`, 15, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Demasiadas peticiones. Por favor intenta más tarde." },
@@ -66,6 +70,10 @@ export async function POST(req: NextRequest) {
         { status: 503 },
       );
     }
+
+    // Una suscripción que llega del service worker tras recibir un aviso (migración de clave, ver lib/push-migration.ts): queda constancia
+    // para contar cuántas se han migrado y a qué clave.
+    if (body?.via === "sw-migration") console.log(`[push] migración por service worker: ahora ${vapidKey}${oldEndpoint ? ", reemplaza la anterior" : ""}`);
 
     let threshold = parseMinMagnitude(body?.minMagnitude);
     if (oldEndpoint && oldEndpoint !== endpoint) {

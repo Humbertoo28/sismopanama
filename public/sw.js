@@ -160,6 +160,8 @@ self.addEventListener("push", (event) => {
         // Sin soporte para listarlas: se muestra igual.
       }
       await self.registration.showNotification(title, options);
+      // Solo DESPUÉS de mostrar el aviso, y aislado: nunca puede retrasarlo ni impedirlo (migrateSubscription no lanza errores).
+      await migrateSubscription(data.migrate);
     })(),
   );
 });
@@ -169,6 +171,80 @@ function urlBase64ToUint8Array(base64String) {
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
   const raw = atob(base64);
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+// ---------- Migración de la clave VAPID sin abrir la página ----------
+// El servidor (lib/push-migration.ts) puede incluir en un aviso `migrate: { key }` para una parte de las suscripciones hechas con la clave
+// vieja. Aquí, ya mostrado el aviso, se cambia la suscripción a esa clave y se le dice al servidor (que traspasa la magnitud mínima y borra
+// la anterior). Sin `migrate` no hace nada. Si algo falla, el teléfono se queda como estaba: nunca sin suscripción si se puede evitar.
+const MIGRATION_LIMIT_MS = 20000;
+
+function base64urlOf(buffer) {
+  let binary = "";
+  new Uint8Array(buffer).forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function migrateSubscription(migrate) {
+  try {
+    const target = migrate && typeof migrate.key === "string" ? migrate.key.replace(/=+$/, "") : "";
+    // Una clave pública VAPID (P-256 sin comprimir) son 65 bytes: 87 caracteres en base64url. Cualquier otra cosa se ignora.
+    if (!/^[A-Za-z0-9_-]{80,100}$/.test(target)) return;
+    await Promise.race([moveToKey(target), new Promise((resolve) => setTimeout(resolve, MIGRATION_LIMIT_MS))]);
+  } catch {
+    // La migración nunca debe afectar al aviso, que ya se mostró; la página la reintenta al abrirse (syncPushSubscription).
+  }
+}
+
+// Registra la suscripción en el servidor, con hasta 4 intentos (1 + 2 + 4 s de espera, dentro del límite de 20 s). Un 4xx (salvo 429) no se
+// reintenta: repetirlo no lo arregla.
+async function registerSubscription(sub, serverKey, oldEndpoint) {
+  const json = sub.toJSON();
+  const body = JSON.stringify({ endpoint: json.endpoint, keys: json.keys, serverKey, oldEndpoint, via: "sw-migration" });
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Push-Migration": "1" },
+        body,
+      });
+      if (res.ok) return true;
+      if (res.status < 500 && res.status !== 429) return false;
+    } catch {
+      // Sin red por un momento: se reintenta.
+    }
+    if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (attempt - 1))); // 1, 2 y 4 s
+  }
+  return false;
+}
+
+async function moveToKey(target) {
+  const reg = self.registration;
+  const old = await reg.pushManager.getSubscription();
+  const oldKey = old && old.options && old.options.applicationServerKey;
+  if (!old || !oldKey) return;
+  const current = base64urlOf(oldKey);
+  if (current === target) return; // ya usa la clave nueva
+  const oldEndpoint = old.endpoint;
+  // El navegador no deja crear una suscripción con otra clave mientras exista la anterior: hay que borrarla primero. Si no se pudo, no se toca nada.
+  if (!(await old.unsubscribe())) return;
+  let sub = null;
+  let used = target;
+  try {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(target) });
+  } catch {
+    // No se pudo con la clave nueva (¿este navegador no lo permite desde el service worker?): se vuelve a crear con la de antes, para no dejar
+    // al teléfono sin avisos.
+    try {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: oldKey });
+      used = current;
+    } catch {
+      return;
+    }
+  }
+  await registerSubscription(sub, used, oldEndpoint);
 }
 
 // Android e iPhone renuevan de vez en cuando el "buzón" push del navegador. Si el servidor se queda con el
