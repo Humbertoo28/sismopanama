@@ -151,10 +151,13 @@ export type BroadcastResult = {
 const NOTHING_SENT: BroadcastResult = { total: 0, sent: 0, failed: 0, cleaned: 0, unsent: 0, unread: 0, readFailed: false, outcomes: {} };
 
 // Solo lanza un error ANTES de empezar a enviar (por ejemplo, sin Supabase): quien llama puede reintentar sin duplicar avisos.
+// `options.onlyVapidKey`: envía solo a las suscripciones hechas con esa clave (p. ej. el aviso para que quienes siguen en «v1» abran la
+// página y la app los pase a la clave nueva). Sin esa opción, a todas.
 export async function broadcastPush(
   payload: WebPushPayload,
   minMagnitude: number = 3.0,
   budgetMs: number = PUSH_BUDGET_MS,
+  options: { onlyVapidKey?: VapidKeyId } = {},
 ): Promise<BroadcastResult> {
   const startedAt = Date.now();
   const supabase = getSupabaseServerClient();
@@ -165,15 +168,19 @@ export async function broadcastPush(
   // Obtenemos la primera página y el conteo total en paralelo para despachar sin demoras. Si la columna vapid_key todavía no
   // existe en la base (se agrega con supabase/schema.sql), se lee sin ella y todas cuentan como v1.
   let columns = "id, endpoint, p256dh, auth, min_magnitude, vapid_key";
-  const readPage = (from: number, to: number, withCount = false) =>
-    supabase
+  const readPage = (from: number, to: number, withCount = false) => {
+    let query = supabase
       .from("push_subscriptions")
       .select(columns, withCount ? { count: "exact" } : undefined)
-      .lte("min_magnitude", payload.magnitude ?? minMagnitude)
+      .lte("min_magnitude", payload.magnitude ?? minMagnitude);
+    // Si la base aún no tiene la columna vapid_key, todas cuentan como v1 y no hay nada que filtrar.
+    if (options.onlyVapidKey && columns.includes("vapid_key")) query = query.eq("vapid_key", options.onlyVapidKey);
+    return query
       .order("created_at", { ascending: false })
       // Segundo criterio fijo: sin él, dos suscripciones creadas en el mismo instante pueden cambiar de página entre lecturas.
       .order("id", { ascending: true })
       .range(from, to);
+  };
   // Una lectura que falla (corte momentáneo de Supabase) se reintenta: antes, si fallaba la primera, el aviso no salía, y si
   // fallaba cualquiera de las demás (hoy son ~23), mil dispositivos se quedaban sin aviso y sin que quedara escrito.
   const readWithRetry = async (from: number, to: number, withCount = false) => {
