@@ -154,13 +154,14 @@ export type BroadcastResult = {
 const NOTHING_SENT: BroadcastResult = { total: 0, sent: 0, failed: 0, cleaned: 0, unsent: 0, unread: 0, readFailed: false, outcomes: {} };
 
 // Solo lanza un error ANTES de empezar a enviar (por ejemplo, sin Supabase): quien llama puede reintentar sin duplicar avisos.
+// `options.onlyApple`: envía solo a los dispositivos de Apple (iPhone, iPad y Safari de Mac; endpoints de web.push.apple.com).
 // `options.onlyVapidKey`: envía solo a las suscripciones hechas con esa clave (p. ej. el aviso para que quienes siguen en «v1» abran la
 // página y la app los pase a la clave nueva). Sin esa opción, a todas.
 export async function broadcastPush(
   payload: WebPushPayload,
   minMagnitude: number = 3.0,
   budgetMs: number = PUSH_BUDGET_MS,
-  options: { onlyVapidKey?: VapidKeyId } = {},
+  options: { onlyVapidKey?: VapidKeyId; onlyApple?: boolean } = {},
 ): Promise<BroadcastResult> {
   const startedAt = Date.now();
   const supabase = getSupabaseServerClient();
@@ -178,6 +179,7 @@ export async function broadcastPush(
       .lte("min_magnitude", payload.magnitude ?? minMagnitude);
     // Si la base aún no tiene la columna vapid_key, todas cuentan como v1 y no hay nada que filtrar.
     if (options.onlyVapidKey && columns.includes("vapid_key")) query = query.eq("vapid_key", options.onlyVapidKey);
+    if (options.onlyApple) query = query.like("endpoint", "https://web.push.apple.com/%");
     return query
       .order("created_at", { ascending: false })
       // Segundo criterio fijo: sin él, dos suscripciones creadas en el mismo instante pueden cambiar de página entre lecturas.
@@ -270,6 +272,7 @@ export async function broadcastPush(
   const worker = async () => {
     while (next < subs.length && Date.now() - startedAt < budgetMs) {
       const row = subs[next++];
+      if (options.onlyApple && serviceOf(row.endpoint) !== "apple") continue; // red de seguridad: el filtro de lectura ya lo garantiza
       const stored = row.vapid_key ?? "v1";
       // Con el porcentaje de migración en 0 (lo normal) esto es null y el aviso es exactamente el mismo para todos.
       const migrate = migrationFor(row, stored, serviceOf(row.endpoint), CURRENT_VAPID);

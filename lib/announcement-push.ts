@@ -1,28 +1,29 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { broadcastPush, type WebPushPayload } from "./push-service";
 
-// Aviso único SOLO a las suscripciones que siguen en la clave vieja («v1»), pedido por quien administra el sitio el 11 de diciembre de 2026.
-// Objetivo: que abran la portada unos segundos; al abrirla, la app cambia sola su suscripción a la clave nueva (ensureCurrentSubscription en
+// Aviso único SOLO a los dispositivos de Apple (iPhone, iPad y Safari de Mac) que siguen en la clave vieja («v1»), pedido por quien administra el
+// sitio el 11 de diciembre de 2026. Es la segunda vuelta de un aviso anterior (a todos los v1, mismo día) que casi nadie abrió, y Apple queda fuera
+// de la migración silenciosa del service worker (lib/push-migration.ts: no se sabe si Safari deja suscribirse sin abrir la app).
+// Objetivo: que abran la app unos segundos; al abrirla, la app cambia sola su suscripción a la clave nueva (ensureCurrentSubscription en
 // lib/alert-system.ts) y así se puede retirar v1. El texto habla de «mantenimiento» y no dice nada de claves ni de seguridad.
 //
 // Lo dispara el cron de cada minuto en producción y solo se envía UNA vez: antes de enviar se reserva una fila en `notified_quakes` (la misma
 // tabla y técnica que las alertas) y quien no consigue reservarla se retira. Una vez enviado, este archivo, su llamada en el cron y la opción
 // `onlyVapidKey` pueden quitarse.
 //
-// Va a las suscripciones v1 sin importar la magnitud mínima que eligió cada persona (el tope de ese ajuste es 10, ver lib/push-validation.ts).
+// Va a las suscripciones de Apple v1 sin importar la magnitud mínima que eligió cada persona (el tope de ese ajuste es 10, ver lib/push-validation.ts).
 // El payload no lleva `magnitude`, para que ni el service worker ni la página abierta lo traten como un sismo (sin sirena ni voz); el prefijo
 // «anuncio-» lo excluye public/sw.js de la sirena pase lo que pase. Al tocarlo se abre la portada («/»), que es donde ocurre el cambio de clave.
-export const ANNOUNCEMENT_ID = "anuncio-mantenimiento-clave-v1-2026-12-11";
+export const ANNOUNCEMENT_ID = "anuncio-mantenimiento-iphone-v1-2026-12-11";
 const CLAIM_ID = `broadcast:${ANNOUNCEMENT_ID}`;
 const AUDIENCE_MIN_MAGNITUDE = 10;
 const BUDGET_MS = 100_000;
-// Hora mínima de envío. Se había fijado a las 8:00 a. m. de Panamá (13:00 UTC) para no despertar a nadie con el sonido del sistema, pero quien
-// administra el sitio pidió enviarlo de inmediato (11 de diciembre, ~6:25 a. m.): 11:00 UTC (6:00 a. m. en Panamá, UTC−5, sin horario de verano).
-export const NOT_BEFORE_MS = Date.parse("2026-12-11T11:00:00Z");
+// Hora mínima de envío: 8:00 a. m. de Panamá (13:00 UTC; Panamá es UTC−5 y no cambia de hora), para no despertar a nadie con el sonido del sistema.
+export const NOT_BEFORE_MS = Date.parse("2026-12-11T13:00:00Z");
 
 export const ANNOUNCEMENT_PAYLOAD: WebPushPayload = {
   title: "Mantenimiento de Ojo Panamá",
-  body: "Estamos actualizando el sistema de avisos. Abre Ojo Panamá una vez, unos segundos, para seguir recibiendo alertas de sismos.",
+  body: "Estamos actualizando el sistema de avisos. Abre la app de Ojo Panamá una vez, unos segundos, para seguir recibiendo alertas de sismos.",
   id: ANNOUNCEMENT_ID,
   url: "/",
 };
@@ -63,7 +64,7 @@ export async function sendAnnouncementOnce(
     return { status: "skipped", reason: "already-sent" };
   }
 
-  const result = await deps.broadcast(ANNOUNCEMENT_PAYLOAD, AUDIENCE_MIN_MAGNITUDE, BUDGET_MS, { onlyVapidKey: "v1" });
+  const result = await deps.broadcast(ANNOUNCEMENT_PAYLOAD, AUDIENCE_MIN_MAGNITUDE, BUDGET_MS, { onlyVapidKey: "v1", onlyApple: true });
   // Si no se pudieron leer las suscripciones, o había dispositivos y a ninguno llegó (caída del servicio de push), el aviso NO salió:
   // se libera la reserva para reintentar en la siguiente ronda.
   if (result.readFailed || (result.total > 0 && result.sent === 0)) {
