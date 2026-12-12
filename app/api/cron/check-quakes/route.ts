@@ -40,14 +40,14 @@ async function handleCheck(req: NextRequest) {
     // Ventana de 3 horas: la misma que usa runQuakeCheck para decidir qué falta por avisar.
     const { events } = await fetchPanamaEvents(Date.now() - 3 * 3600 * 1000);
     const result = await runQuakeCheck(events, Date.now());
-    // Aviso único «mantenimiento» solo a iPhone (Apple) que siguen en la clave v1 (se retira después de enviarse; ver lib/announcement-push.ts).
+    // Aviso único «abre la app» a todos los que siguen en la clave v1 (se retira después de enviarse; ver lib/announcement-push.ts).
     // Va DESPUÉS de las alertas de sismos, para no retrasar una real, y sus fallos no afectan al chequeo.
     try {
       const supabase = getSupabaseServerClient();
       const announcement = supabase ? await sendAnnouncementOnce(supabase) : null;
-      if (announcement && announcement.status !== "skipped") console.log("[push] aviso mantenimiento iPhone v1:", JSON.stringify(announcement));
+      if (announcement && announcement.status !== "skipped") console.log("[push] aviso «abre la app» v1:", JSON.stringify(announcement));
     } catch (error) {
-      console.error("[push] aviso mantenimiento v1 falló:", error);
+      console.error("[push] aviso «abre la app» v1 falló:", error);
     }
     return NextResponse.json(result, { status: result.configured ? 200 : 503 });
   } catch (err: unknown) {
