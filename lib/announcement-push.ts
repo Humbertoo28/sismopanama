@@ -1,11 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { broadcastPush, type WebPushPayload } from "./push-service";
 
-// Aviso único a TODOS los dispositivos que siguen en la clave vieja («v1»), pedido por quien administra el sitio el 12 de diciembre de 2026.
-// Es la tercera vuelta: el 11 de diciembre se avisó a todos los v1 (≈0,9 % abrió la app) y después solo a los iPhone (Apple), que tampoco
-// migraron, y la migración silenciosa del service worker (lib/push-migration.ts) cubre apenas una parte de Android. Objetivo: que abran la app
-// unos segundos; al abrirla, la app cambia sola su suscripción a la clave nueva (ensureCurrentSubscription en lib/alert-system.ts) y así se
-// puede retirar v1. El texto no dice nada de claves ni de seguridad.
+// Aviso único a TODOS los dispositivos que siguen en la clave vieja («v1»), pedido por quien administra el sitio el 17 de diciembre de 2026.
+// Es la cuarta vuelta (11 y 12 de diciembre: ≈1 % abrió la app) y la migración silenciosa del service worker (lib/push-migration.ts) apenas
+// completó 2 teléfonos en cinco días. Objetivo: que abran la app unos segundos; al abrirla, la app cambia sola su suscripción a la clave nueva
+// (ensureCurrentSubscription en lib/alert-system.ts). v1 NO se retira (decisión del 12 de diciembre: ninguna suscripción debe morir), así que el
+// texto NO amenaza con dejar de recibir alertas: solo pide actualizar el dispositivo. No dice nada de claves ni de seguridad.
 //
 // Lo dispara el cron de cada minuto en producción y solo se envía UNA vez: antes de enviar se reserva una fila en `notified_quakes` (la misma
 // tabla y técnica que las alertas) y quien no consigue reservarla se retira. Una vez enviado, este archivo y su llamada en el cron pueden quitarse
@@ -14,16 +14,16 @@ import { broadcastPush, type WebPushPayload } from "./push-service";
 // Va a las suscripciones v1 sin importar la magnitud mínima que eligió cada persona (el tope de ese ajuste es 10, ver lib/push-validation.ts).
 // El payload no lleva `magnitude`, para que ni el service worker ni la página abierta lo traten como un sismo (sin sirena ni voz); el prefijo
 // «anuncio-» lo excluye public/sw.js de la sirena pase lo que pase. Al tocarlo se abre la portada («/»), que es donde ocurre el cambio de clave.
-export const ANNOUNCEMENT_ID = "anuncio-abre-la-app-v1-2026-12-12";
+export const ANNOUNCEMENT_ID = "anuncio-actualiza-v1-2026-12-17";
 const CLAIM_ID = `broadcast:${ANNOUNCEMENT_ID}`;
 const AUDIENCE_MIN_MAGNITUDE = 10;
 const BUDGET_MS = 100_000;
 // Hora mínima de envío: 8:00 a. m. de Panamá (13:00 UTC; Panamá es UTC−5 y no cambia de hora), para no despertar a nadie con el sonido del sistema.
-export const NOT_BEFORE_MS = Date.parse("2026-12-12T13:00:00Z");
+export const NOT_BEFORE_MS = Date.parse("2026-12-17T13:00:00Z");
 
 export const ANNOUNCEMENT_PAYLOAD: WebPushPayload = {
-  title: "Abre Ojo Panamá unos segundos",
-  body: "Para seguir recibiendo las alertas de sismos, abre la app una vez, solo unos segundos. Estamos actualizando el sistema de avisos.",
+  title: "Actualiza tus alertas en Ojo Panamá",
+  body: "Toca este aviso y deja la app abierta unos segundos: así tu dispositivo queda actualizado al nuevo sistema de avisos de sismos.",
   id: ANNOUNCEMENT_ID,
   url: "/",
 };
