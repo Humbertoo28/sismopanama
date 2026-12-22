@@ -1,4 +1,4 @@
-import { isIndependentEvent, type Earthquake } from "./earthquakes";
+import { isIndependentEvent, kmBetween, type Earthquake } from "./earthquakes";
 
 // Cálculos del panel /analisis. Solo trabajan con sismos que los catálogos (USGS, IGC, EMSC) ya publicaron: conteos,
 // máximos, medianas y agrupaciones. No hay modelos, pronósticos ni estimaciones: lo que se muestra es lo que se registró.
@@ -23,7 +23,20 @@ export type Quake = {
   source: Source;
   url: string | null;
   independent?: boolean;
+  // Cuántas personas dijeron haberlo sentido en el formulario del USGS (solo los sismos que lo traen).
+  felt?: number | null;
 };
+
+const USGS_COMPASS: Record<string, string> = {
+  N: "norte", S: "sur", E: "este", W: "oeste", NE: "noreste", NW: "noroeste", SE: "sureste", SW: "suroeste",
+  NNE: "norte-noreste", ENE: "este-noreste", ESE: "este-sureste", SSE: "sur-sureste",
+  SSW: "sur-suroeste", WSW: "oeste-suroeste", WNW: "oeste-noroeste", NNW: "norte-noroeste",
+};
+/** El USGS rotula en inglés: "15 km WSW of Río Grande, Panama" → "15 km al oeste-suroeste de Río Grande". Lo demás queda igual. */
+export function spanishPlace(label: string) {
+  const match = /^(\d+(?:\.\d+)?) km ([NSEW]{1,3}) of (.+?)(?:, Panam[aá])?$/.exec(label);
+  return match && USGS_COMPASS[match[2]] ? `${match[1]} km al ${USGS_COMPASS[match[2]]} de ${match[3]}` : label;
+}
 
 // Los sismos sin magnitud publicada no se pueden ordenar ni agrupar por magnitud: el panel los deja fuera y lo avisa.
 export function toQuakes(events: Earthquake[]): Quake[] {
@@ -34,10 +47,11 @@ export function toQuakes(events: Earthquake[]): Quake[] {
     return [{
       id: event.id, time, mag, lat, lng,
       depth: Number.isFinite(depth) ? depth! : null,
-      place: place || "Ubicación no especificada",
+      place: place ? spanishPlace(place) : "Ubicación no especificada",
       source: source ?? "usgs",
       url: url ?? null,
       independent: isIndependentEvent(event),
+      felt: event.properties.felt ?? null,
     }];
   });
 }
@@ -184,3 +198,75 @@ export function observedFacts(quakes: Quake[], mainshockTime: number | null, now
   }
   return facts;
 }
+
+// ---------- calendario y récords ----------
+
+/** Medianoche de Panamá del día en que cae ese instante. */
+export const dayStart = (time: number) => alignTo(time, DAY);
+/** Día de la semana de una medianoche de Panamá: 0 = lunes … 6 = domingo (el 1 de enero de 1970 fue jueves). */
+export const weekday = (start: number) => (((Math.floor((start - PANAMA_OFFSET) / DAY) + 3) % 7) + 7) % 7;
+
+export type Day = { start: number; count: number; strongest: Quake | null };
+
+// Un registro por cada día de Panamá entre `from` y `to`, también los días sin sismos.
+export function dailySeries(quakes: Quake[], from: number, to: number): Day[] {
+  if (!(to >= from)) return [];
+  const first = dayStart(from);
+  const days: Day[] = [];
+  for (let start = first; start <= to; start += DAY) days.push({ start, count: 0, strongest: null });
+  for (const quake of quakes) {
+    const day = days[Math.floor((quake.time - first) / DAY)];
+    if (!day) continue;
+    day.count += 1;
+    if (!day.strongest || quake.mag > day.strongest.mag) day.strongest = quake;
+  }
+  return days;
+}
+
+export type Records = {
+  busiestDay: Day | null;
+  busiestHour: { start: number; count: number } | null;
+  // `ongoing`: el rato más largo es el que va desde el último sismo registrado hasta ahora.
+  quiet: { from: number; to: number; before: Quake; ongoing: boolean } | null;
+  activeDays: { active: number; total: number };
+  mostReported: Quake | null;
+};
+
+// Con empates gana el más antiguo: el récord no cambia hasta que algo lo supera.
+export function records(quakes: Quake[], days: Day[], now: number): Records {
+  const busiestDay = days.reduce<Day | null>((best, day) => (day.count > (best?.count ?? 0) ? day : best), null);
+  const hours = new Map<number, number>();
+  for (const quake of quakes) hours.set(alignTo(quake.time, HOUR), (hours.get(alignTo(quake.time, HOUR)) ?? 0) + 1);
+  let busiestHour: Records["busiestHour"] = null;
+  for (const [start, count] of [...hours].sort((a, b) => a[0] - b[0])) if (count > (busiestHour?.count ?? 0)) busiestHour = { start, count };
+
+  const sorted = [...quakes].sort((a, b) => a.time - b.time);
+  let quiet: Records["quiet"] = null;
+  for (const [index, quake] of sorted.entries()) {
+    const next = sorted[index + 1];
+    const to = next ? next.time : now;
+    if (to - quake.time > (quiet ? quiet.to - quiet.from : 0)) quiet = { from: quake.time, to, before: quake, ongoing: !next };
+  }
+  const mostReported = sorted.reduce<Quake | null>((best, quake) => ((quake.felt ?? 0) > (best?.felt ?? 0) ? quake : best), null);
+  return { busiestDay, busiestHour, quiet, activeDays: { active: days.filter((day) => day.count > 0).length, total: days.length }, mostReported };
+}
+
+// ---------- cerca de un lugar ----------
+
+export type Near = { quake: Quake; km: number; bearing: number };
+
+/** Sismos con el epicentro a `radius` km o menos de un punto, del más cercano al más lejano. `bearing`: rumbo en grados desde el norte. */
+export function quakesNear(quakes: Quake[], lat: number, lng: number, radius: number): Near[] {
+  const rad = Math.PI / 180;
+  return quakes.flatMap((quake): Near[] => {
+    const km = kmBetween(lat, lng, quake.lat, quake.lng);
+    if (km > radius) return [];
+    const dLng = (quake.lng - lng) * rad;
+    const y = Math.sin(dLng) * Math.cos(quake.lat * rad);
+    const x = Math.cos(lat * rad) * Math.sin(quake.lat * rad) - Math.sin(lat * rad) * Math.cos(quake.lat * rad) * Math.cos(dLng);
+    return [{ quake, km, bearing: (Math.atan2(y, x) / rad + 360) % 360 }];
+  }).sort((a, b) => a.km - b.km);
+}
+
+const COMPASS = ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"];
+export const compass = (bearing: number) => COMPASS[Math.round(bearing / 45) % 8];

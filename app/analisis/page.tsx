@@ -3,6 +3,7 @@ import { pageSocial } from "../../lib/site";
 import { BreadcrumbStructuredData } from "../structured-data";
 import Dashboard from "./dashboard";
 import "./analisis.css";
+import "./extras.css";
 
 const TITLE = "Gráficos de sismos y réplicas en Panamá";
 const DESCRIPTION = "Gráficos interactivos de los sismos y réplicas registrados en Panamá por USGS, IGC y EMSC: línea de tiempo, actividad, magnitudes y profundidad, en vivo.";
@@ -26,7 +27,8 @@ export default function AnalisisPage() {
           <p>
             Los sismos y réplicas que registran el Servicio Geológico de los Estados Unidos (USGS), el Instituto de Geociencias de la
             Universidad de Panamá (IGC) y el Centro Sismológico Euro-Mediterráneo (EMSC), combinados sin duplicados: línea de tiempo,
-            actividad por intervalo, cantidad de sismos por magnitud y por profundidad.
+            actividad por intervalo, torres en 3D por zona, día y magnitud, calendario día por día, récords, cantidad de sismos por magnitud y por profundidad, y los sismos
+            alrededor de la localidad que elijas.
           </p>
           <h3>¿Cómo se actualizan?</h3>
           <p>

@@ -4,14 +4,17 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import PageHeader from "../page-header";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  DEFAULT_FILTERS, HOUR, MINUTE, SOURCES, WINDOWS, activitySeries, ago, filterQuakes, median, observedFacts, pickBucket,
-  toQuakes, windowStart, type Band, type Bucket, type Filters, type Quake, type Source, type WindowKey,
+  DAY, DEFAULT_FILTERS, HOUR, MINUTE, SOURCES, WINDOWS, activitySeries, ago, dailySeries, filterQuakes, median, observedFacts, pickBucket,
+  records, spanishPlace, toQuakes, windowStart, type Band, type Bucket, type Day, type Filters, type Quake, type Source, type WindowKey,
 } from "../../lib/analytics";
 import { MAINSHOCK_ID, sameEvent, type Earthquake, type EarthquakeResponse, type MainshockResponse } from "../../lib/earthquakes";
 import CountUp from "../count-up";
 import { DepthBars, Legend, MagnitudeBars } from "./bars";
+import QuakeCalendar from "./calendar";
 import type { TimelinePoint } from "./charts";
-import { fmtClock, fmtFull, fmtInt } from "./format";
+import { fmtClock, fmtDay, fmtFull, fmtInt } from "./format";
+import { useInView } from "./motion";
+import RecordCards from "./records";
 import type { Zoom } from "./timeline-panel";
 import PageTransition from "../page-transition";
 
@@ -72,6 +75,34 @@ async function getJson<T>(url: string, ms = 30_000): Promise<T> {
   }
 }
 
+// «Tu ciudad» trae la lista de localidades y el contorno de las provincias: se baja solo cuando la sección llega a la pantalla.
+function NearbySection(props: { quakes: Quake[]; now: number; onSelect: (quake: Quake) => void }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const [Panel, setPanel] = useState<typeof import("./nearby").default | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!seen) return;
+    let alive = true;
+    import("./nearby").then((module) => { if (alive) setPanel(() => module.default); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [seen]);
+  return <div ref={ref} className={Panel ? undefined : "ax-near-hold"}>{Panel ? <Panel {...props} /> : <ChartPlaceholder height={460} failed={failed} />}</div>;
+}
+
+// Las torres en 3D usan los mismos datos pesados y también esperan a que la sección llegue a la pantalla.
+function TowersSection(props: { quakes: Quake[]; from: number; now: number; onSelect: (quake: Quake) => void }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const [Panel, setPanel] = useState<typeof import("./towers").default | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!seen) return;
+    let alive = true;
+    import("./towers").then((module) => { if (alive) setPanel(() => module.default); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [seen]);
+  return <div ref={ref}>{Panel ? <Panel {...props} /> : <ChartPlaceholder height={640} failed={failed} />}</div>;
+}
+
 function Kpi({ label, value, sub, badge }: { label: string; value: ReactNode; sub?: string; badge?: string }) {
   return (
     <div className="an-kpi">
@@ -101,6 +132,7 @@ export default function Dashboard({ children }: { children?: ReactNode }) {
   const [announcement, setAnnouncement] = useState("");
   const [toast, setToast] = useState<{ key: number; id: string; title: string; place: string } | null>(null);
   const previous = useRef<Earthquake[] | null>(null);
+  const previousCatalogs = useRef<EarthquakeResponse["catalogs"]>(undefined);
   const inflight = useRef(false);
 
   const load = useCallback(async () => {
@@ -113,17 +145,20 @@ export default function Dashboard({ children }: { children?: ReactNode }) {
       const before = previous.current;
       if (before) {
         // Un registro es nuevo si no estaba antes ni se parece a uno que ya estaba (los catálogos cambian ids al revisar).
-        const added = data.features.filter((event) => !before.some((old) => old.id === event.id || sameEvent(old, event)));
+        // Si un catálogo no respondió la vez anterior, al volver trae de golpe todos sus sismos: no son nuevos y no se avisan.
+        const wasDown = (event: Earthquake) => previousCatalogs.current?.[event.properties.source ?? "usgs"] === false;
+        const added = data.features.filter((event) => !wasDown(event) && !before.some((old) => old.id === event.id || sameEvent(old, event)));
         if (added.length) {
           setFresh((current) => ({ ...current, ...Object.fromEntries(added.map((event) => [event.id, arrived])) }));
           const top = added.reduce((best, event) => ((event.properties.mag ?? -1) > (best.properties.mag ?? -1) ? event : best));
           const mag = top.properties.mag === null ? "" : ` M ${top.properties.mag.toFixed(1)}`;
           const title = added.length > 1 ? `${added.length} sismos nuevos · el mayor${mag}` : `Nuevo sismo${mag ? ` ·${mag}` : ""}`;
           setAnnouncement(`${title}.`);
-          setToast({ key: arrived, id: top.id, title, place: top.properties.place || "Ubicación no especificada" });
+          setToast({ key: arrived, id: top.id, title, place: top.properties.place ? spanishPlace(top.properties.place) : "Ubicación no especificada" });
         }
       }
       previous.current = data.features;
+      previousCatalogs.current = data.catalogs;
       setEvents(data.features);
       setCatalogs(data.catalogs);
       setLastOk(arrived);
@@ -218,6 +253,16 @@ export default function Dashboard({ children }: { children?: ReactNode }) {
     [quakes, sequenceStart, mainshockTime],
   );
 
+  // El calendario y los récords abarcan siempre toda la secuencia: respetan la magnitud y las fuentes, pero no el periodo.
+  const whole = useMemo(() => filterQuakes(quakes, { ...filters, window: "all" }, now, sequenceStart), [quakes, filters, now, sequenceStart]);
+  const days = useMemo(() => dailySeries(whole, sequenceStart, now), [whole, sequenceStart, now]);
+  const marks = useMemo(() => records(whole, days, now), [whole, days, now]);
+  // Si un catálogo elegido no respondió faltan sismos (sin el EMSC, la mayoría): un récord calculado así sería falso y no se muestra.
+  const missing = catalogs ? filters.sources.filter((source) => !catalogs[source]) : [];
+  const incomplete = missing.length > 0 && (
+    <p className="ax-incomplete">Datos incompletos: {missing.map((source) => SOURCE_NAMES[source]).join(" y ")} {missing.length > 1 ? "no respondieron" : "no respondió"} en la última consulta y faltan sismos. Se vuelve a intentar solo cada minuto.</p>
+  );
+
   const from = windowStart(filters.window, now, sequenceStart);
   const latest = afterShown.reduce<Quake | null>((best, quake) => (!best || quake.time > best.time ? quake : best), null);
   const strongest = afterShown.reduce<Quake | null>((best, quake) => (!best || quake.mag > best.mag ? quake : best), null);
@@ -271,6 +316,22 @@ export default function Dashboard({ children }: { children?: ReactNode }) {
     const end = bucket.start + size;
     setFocus({ kind: "interval", start: bucket.start, end, label: `${fmtFull.format(bucket.start)} – ${fmtClock.format(end)}` });
     setZoom([bucket.start - size * 0.2, end + size * 0.2]);
+  };
+  // Elegir un día del calendario: igual que un intervalo, y si el periodo elegido no llega hasta ese día, se pasa a «Todo».
+  const pickDay = (day: Day) => {
+    if (focus?.kind === "interval" && focus.start === day.start && focus.end === day.start + DAY) {
+      clearFocus();
+      return;
+    }
+    if (day.start < from) setFilters((current) => ({ ...current, window: "all" }));
+    setFocus({ kind: "interval", start: day.start, end: day.start + DAY, label: fmtDay.format(day.start) });
+    setZoom([day.start - DAY * 0.1, day.start + DAY * 1.1]);
+  };
+  // Llevar un sismo del calendario, los récords o «Tu ciudad» a la línea de tiempo.
+  const showInTimeline = (quake: Quake) => {
+    if (quake.time < from) updateFilters((current) => ({ ...current, window: "all" }));
+    select(quake.id);
+    document.getElementById("an-tl-title")?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   const pickBand = (kind: "mag" | "depth") => (band: Band) => {
     if (focus?.kind === kind && focus.label === band.label) setFocus(null);
@@ -416,6 +477,38 @@ export default function Dashboard({ children }: { children?: ReactNode }) {
                   </div>
                 </div>
               )}
+            </section>
+
+            {whole.length > 0 && (
+              <section className="an-card" aria-labelledby="tw-title">
+                <div className="an-card-head"><div><h2 id="tw-title">Los sismos en 3D</h2></div></div>
+                {incomplete}
+                <TowersSection quakes={whole} from={sequenceStart} now={now} onSelect={showInTimeline} />
+              </section>
+            )}
+
+            <section className="an-card" aria-labelledby="ax-cal-title">
+              <div className="an-card-head"><div><h2 id="ax-cal-title">Día por día</h2><p>Cuántos sismos se registraron cada día desde el sismo principal, en hora de Panamá. Toca un día para resaltarlo.</p></div></div>
+              {incomplete}
+              <QuakeCalendar days={days} selectedStart={focus?.kind === "interval" && focus.end - focus.start === DAY ? focus.start : null} onPick={pickDay} onSelect={showInTimeline} />
+            </section>
+
+            {whole.length > 0 && (
+              <section className="an-card" aria-labelledby="ax-rec-title">
+                <h2 id="ax-rec-title">Récords de la secuencia</h2>
+                {incomplete ? (
+                  <>{incomplete}<p className="an-note">Los récords se muestran cuando están todos los catálogos.</p></>
+                ) : (
+                  <RecordCards data={marks} onPickDay={(day) => { pickDay(day); document.getElementById("ax-cal-title")?.scrollIntoView({ block: "center", behavior: "smooth" }); }} onSelect={showInTimeline} />
+                )}
+                <p className="an-note ax-note">{(filters.minMag > 0 || filters.sources.length < SOURCES.length) && "Cuentan solo los sismos con la magnitud y las fuentes elegidas arriba. "}Son los registros de los catálogos: si una agencia estuvo sin publicar, puede faltar algún sismo y un rato sin registros sale más largo.</p>
+              </section>
+            )}
+
+            <section className="an-card" aria-labelledby="ax-near-title">
+              <div className="an-card-head"><div><h2 id="ax-near-title">Tu ciudad</h2><p>Los sismos alrededor de donde vives, con tu ciudad en el centro y el norte arriba. En naranja, los de M 5 o más. Respeta los filtros de arriba.</p></div></div>
+              {incomplete}
+              <NearbySection quakes={shown} now={now} onSelect={showInTimeline} />
             </section>
 
             <div className="an-grid">
