@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { broadcastPush, type WebPushPayload } from "./push-service";
 
-// Aviso único a TODAS las suscripciones (claves v1 y v2): «revisa el Rewind 2026», pedido por quien administra el sitio el 31 de diciembre de 2026.
-// Al tocarlo se abre «/rewind/aviso», que es la misma página que /rewind (ver rewrites en next.config.ts): la dirección aparte sirve para contar
-// cuántas aperturas vinieron del aviso.
+// Aviso único a TODAS las suscripciones (claves v1 y v2): «dale me gusta al Rewind», pedido por quien administra el sitio el 31 de diciembre de 2026
+// (el segundo de ese día; el primero, «revisa el Rewind 2026», salió a las 3:29 p. m.).
+// Al tocarlo se abre «/rewind/instagram», que redirige a la publicación de Instagram (ver redirects en next.config.ts).
 //
 // Lo dispara el cron de cada minuto en producción y solo se envía UNA vez: antes de enviar se reserva una fila en `notified_quakes` (la misma
 // tabla y técnica que las alertas) y quien no consigue reservarla se retira. Una vez enviado, este archivo y su llamada en el cron pueden quitarse
@@ -12,7 +12,7 @@ import { broadcastPush, type WebPushPayload } from "./push-service";
 // Va a todas las suscripciones sin importar la magnitud mínima que eligió cada persona (el tope de ese ajuste es 10, ver lib/push-validation.ts).
 // El payload no lleva `magnitude`, para que ni el service worker ni la página abierta lo traten como un sismo (sin sirena ni voz); el prefijo
 // «anuncio-» lo excluye public/sw.js de la sirena pase lo que pase.
-export const ANNOUNCEMENT_ID = "anuncio-rewind-2026-12-31";
+export const ANNOUNCEMENT_ID = "anuncio-rewind-instagram-2026-12-31";
 const CLAIM_ID = `broadcast:${ANNOUNCEMENT_ID}`;
 const AUDIENCE_MIN_MAGNITUDE = 10;
 const BUDGET_MS = 100_000;
@@ -20,10 +20,10 @@ const BUDGET_MS = 100_000;
 export const NOT_BEFORE_MS = Date.parse("2026-12-31T13:00:00Z");
 
 export const ANNOUNCEMENT_PAYLOAD: WebPushPayload = {
-  title: "Revisa el Rewind 2026 de Ojo Panamá",
-  body: "Más de 5.2 millones de visitas este año. Toca para ver el resumen.",
+  title: "Salió el Rewind de Ojo Panamá 👀",
+  body: "Denle me gusta y compártanlo 🇵🇦",
   id: ANNOUNCEMENT_ID,
-  url: "/rewind/aviso",
+  url: "/rewind/instagram",
 };
 
 type Broadcast = typeof broadcastPush;
