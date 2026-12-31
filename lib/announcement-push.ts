@@ -1,12 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { broadcastPush, type WebPushPayload } from "./push-service";
 
-// Aviso único a TODAS las suscripciones (claves v1 y v2): «síguenos en Instagram», pedido por quien administra el sitio el 19 de diciembre de
-// 2026 (es la tercera vez: ya se envió el 14 y el 27 de octubre). Nada que ver con la migración de claves, salvo que el envío puede llevar
-// la oferta de migración silenciosa a la parte de Android que le toque (lo hace broadcastPush solo).
-//
-// Al tocarlo se abre «/acerca», que es donde está el enlace a @ojopanama507: public/sw.js solo abre páginas de este mismo sitio (para que un push
-// falsificado no pueda abrir un sitio ajeno), así que no puede abrir Instagram directamente.
+// Aviso único a TODAS las suscripciones (claves v1 y v2): «revisa el Rewind 2026», pedido por quien administra el sitio el 31 de diciembre de 2026.
+// Al tocarlo se abre «/rewind/aviso», que es la misma página que /rewind (ver rewrites en next.config.ts): la dirección aparte sirve para contar
+// cuántas aperturas vinieron del aviso.
 //
 // Lo dispara el cron de cada minuto en producción y solo se envía UNA vez: antes de enviar se reserva una fila en `notified_quakes` (la misma
 // tabla y técnica que las alertas) y quien no consigue reservarla se retira. Una vez enviado, este archivo y su llamada en el cron pueden quitarse
@@ -14,19 +11,19 @@ import { broadcastPush, type WebPushPayload } from "./push-service";
 //
 // Va a todas las suscripciones sin importar la magnitud mínima que eligió cada persona (el tope de ese ajuste es 10, ver lib/push-validation.ts).
 // El payload no lleva `magnitude`, para que ni el service worker ni la página abierta lo traten como un sismo (sin sirena ni voz); el prefijo
-// «anuncio-» lo excluye public/sw.js de la sirena pase lo que pase. Al tocarlo se abre la portada («/»), que es donde ocurre el cambio de clave.
-export const ANNOUNCEMENT_ID = "anuncio-instagram-ojopanama507-2026-12-19";
+// «anuncio-» lo excluye public/sw.js de la sirena pase lo que pase.
+export const ANNOUNCEMENT_ID = "anuncio-rewind-2026-12-31";
 const CLAIM_ID = `broadcast:${ANNOUNCEMENT_ID}`;
 const AUDIENCE_MIN_MAGNITUDE = 10;
 const BUDGET_MS = 100_000;
 // Hora mínima de envío: 8:00 a. m. de Panamá (13:00 UTC; Panamá es UTC−5 y no cambia de hora), para no despertar a nadie con el sonido del sistema.
-export const NOT_BEFORE_MS = Date.parse("2026-12-19T13:00:00Z");
+export const NOT_BEFORE_MS = Date.parse("2026-12-31T13:00:00Z");
 
 export const ANNOUNCEMENT_PAYLOAD: WebPushPayload = {
-  title: "Ojo Panamá en Instagram",
-  body: "Síguenos en nuestra página de Instagram: @ojopanama507",
+  title: "Revisa el Rewind 2026 de Ojo Panamá",
+  body: "Más de 5.2 millones de visitas este año. Toca para ver el resumen.",
   id: ANNOUNCEMENT_ID,
-  url: "/acerca",
+  url: "/rewind/aviso",
 };
 
 type Broadcast = typeof broadcastPush;
