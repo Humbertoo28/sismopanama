@@ -88,6 +88,7 @@ export default function RewindPage() {
             </p>
             <Eye />
           </div>
+          <a className="btn rw-btn rw-follow" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer me">Síguenos en Instagram: @ojopanama507</a>
         </section>
 
         <section className="rw-peak">
@@ -113,7 +114,7 @@ export default function RewindPage() {
           <h2>Gracias, Panamá</h2>
           <div>
             <Link className="btn rw-btn" href="/">Ver los sismos en vivo</Link>
-            <a className="btn rw-btn-line" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer me">Instagram: @ojopanama507</a>
+            <a className="btn rw-btn-line" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer me">Síguenos en Instagram: @ojopanama507</a>
           </div>
         </section>
       </main></PageTransition>
