@@ -25,6 +25,9 @@ const OCTUBRE = [131222, 558789, 628334, 671876, 345293, 275198, 184812, 130156,
 const PEAK = Math.max(...OCTUBRE);
 const LABELED = [10, 13, 17, 21, 26, 31];
 
+// La publicación del Rewind en Instagram.
+const POST_URL = "https://www.instagram.com/p/DhoGrBjoFjb/";
+
 const EYE = "M56 256 Q256 56 456 256 Q256 456 56 256 Z";
 
 function Eye() {
@@ -88,7 +91,13 @@ export default function RewindPage() {
             </p>
             <Eye />
           </div>
-          <a className="btn rw-btn rw-follow" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer me">Síguenos en Instagram: @ojopanama507</a>
+          <div className="rw-follow">
+            <p>Síguenos en Instagram, dale me gusta al Rewind y compártelo.</p>
+            <div>
+              <a className="btn rw-btn" href={POST_URL} target="_blank" rel="noopener noreferrer">Ver la publicación</a>
+              <a className="btn rw-btn-line" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer me">Seguir a @ojopanama507</a>
+            </div>
+          </div>
         </section>
 
         <section className="rw-peak">
