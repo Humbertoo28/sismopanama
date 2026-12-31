@@ -86,6 +86,9 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // El aviso al celular «dale me gusta al Rewind» abre esta dirección: public/sw.js solo abre páginas de este sitio, y de aquí se pasa a la
+      // publicación de Instagram (dirección fija). Temporal (307) para que ningún navegador la guarde.
+      { source: "/rewind/instagram", destination: "https://www.instagram.com/p/DhoGrBjoFjb/", permanent: false },
       {
         source: "/:path*",
         has: [
