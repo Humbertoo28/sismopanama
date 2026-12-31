@@ -1,0 +1,59 @@
+/* Rewind 2026: bandas de color a todo el ancho del bloque, una por dato. Los colores de las bandas son fijos (no cambian con el tema);
+   los cuadros claros sí siguen el tema. */
+.rw-main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; color: var(--ink); font-size: calc(18px*var(--ts,1)); line-height: 1.4; }
+.rw-main p, .rw-main h1, .rw-main h2, .rw-main figure { margin: 0; }
+.rw-main > section:first-child { border-radius: 16px 16px 0 0; }
+.rw-main > section:last-child { border-radius: 0 0 16px 16px; }
+.rw-main h2 { font-family: "Space Grotesk", sans-serif; font-size: calc(22px*var(--ts,1)); line-height: 1.2; }
+.rw-num { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: calc(68px*var(--ts,1)); line-height: 1; letter-spacing: -.02em; margin-bottom: 10px !important; }
+
+.rw-hero { background: #071d42; color: #fff; padding: 48px 48px 56px; }
+.rw-hero h1 { font-family: "Space Grotesk", sans-serif; font-size: calc(48px*var(--ts,1)); line-height: 1; letter-spacing: -.03em; }
+.rw-lead { margin-top: 12px !important; color: #dbe5f5; }
+.rw-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 40px; margin-top: 40px; }
+.rw-total { font-family: "Space Grotesk", sans-serif; }
+.rw-total span { display: block; font-size: calc(24px*var(--ts,1)); font-weight: 600; line-height: 1.2; }
+.rw-total strong { display: block; margin: 8px 0 10px -.03em; font-size: clamp(150px, 24vw, 280px); font-weight: 700; line-height: .86; letter-spacing: -.05em; }
+.rw-total i { color: #da121a; font-style: normal; }
+.rw-total b { display: block; font-size: calc(clamp(34px, 5.4vw, 64px)*var(--ts,1)); font-weight: 700; line-height: 1.05; letter-spacing: -.03em; }
+.rw-eye { flex: 0 1 460px; min-width: 0; }
+
+.rw-peak { display: grid; grid-template-columns: 1fr 1.2fr; gap: 48px; align-items: center; background: #c70f17; color: #fff; padding: 44px 48px; }
+.rw-peak h2 { margin-bottom: 12px; }
+.rw-bars { width: 100%; height: auto; font-family: "DM Sans", Arial, sans-serif; }
+.rw-peak figcaption { margin-top: 8px; font-size: calc(16px*var(--ts,1)); }
+
+.rw-tiles { display: grid; grid-template-columns: 1fr 1fr; }
+.rw-tiles > div { position: relative; padding: 36px 48px 40px; background: var(--surface); }
+.rw-tiles > div:is(:nth-child(1), :nth-child(4)) { background: var(--primary-soft); }
+.rw-tiles .rw-num { color: #0b2a5b; }
+.rw-tiles p:not(.rw-num) { max-width: 40ch; }
+.rw-map { display: block; width: min(100%, 300px); height: auto; margin-top: 20px; color: #0b2a5b; }
+html[data-theme="dark"] :is(.rw-tiles .rw-num, .rw-map) { color: #8fb8ff; }
+
+.rw-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; background: #0b2a5b; color: #fff; padding: 36px 48px; }
+.rw-end h2 { font-size: calc(34px*var(--ts,1)); letter-spacing: -.02em; }
+.rw-end > div { display: flex; flex-wrap: wrap; gap: 12px; }
+.rw-btn { background: #fff; color: #0b2a5b; }
+.rw-btn-line { color: #fff; border-color: #ffffff80; }
+
+@media (min-width: 761px) { .rw-total b { white-space: nowrap; } }
+@media (max-width: 760px) {
+  .rw-main { padding: 0 0 32px; font-size: calc(17px*var(--ts,1)); }
+  .rw-main > section { border-radius: 0 !important; }
+  .rw-hero { padding: 28px 20px 36px; }
+  .rw-hero h1 { font-size: calc(40px*var(--ts,1)); }
+  .rw-hero-row { flex-direction: column; align-items: flex-start; gap: 28px; margin-top: 28px; }
+  .rw-total span { font-size: calc(20px*var(--ts,1)); }
+  .rw-total strong { font-size: 46vw; }
+  .rw-total b { font-size: calc(9.4vw*var(--ts,1)); }
+  .rw-eye { flex: none; width: 100%; max-width: 360px; align-self: center; }
+  .rw-peak { grid-template-columns: 1fr; gap: 24px; padding: 32px 20px; }
+  .rw-tiles { grid-template-columns: 1fr; }
+  .rw-tiles > div { padding: 26px 20px 28px; }
+  .rw-tiles > div:nth-child(3) { background: var(--primary-soft); }
+  .rw-tiles > div:nth-child(4) { background: var(--surface); }
+  .rw-end { padding: 32px 20px; }
+  .rw-end .btn { width: 100%; }
+  .rw-end > div { width: 100%; }
+}

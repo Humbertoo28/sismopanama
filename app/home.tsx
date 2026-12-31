@@ -18,6 +18,7 @@ import SequenceChart from "./sequence-chart";
 import AlertModal from "./alert-modal";
 import PwaInstall, { InstallCard } from "./pwa-install";
 import InAppBrowserNotice from "./in-app-browser-notice";
+import RewindBanner from "./rewind-banner";
 import {
   ALARM_MAX_AGE_MS,
   broadcastEarthquakeAlert,
@@ -653,6 +654,7 @@ export default function Home({ latestFallback }: { latestFallback?: ReactNode })
 
       <PageTransition><main id="inicio" className="main-content">
         <div className="content-wrap">
+          <RewindBanner />
           <InAppBrowserNotice />
           <InstallCard />
           <StatusNow

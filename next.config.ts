@@ -80,6 +80,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // El aviso al celular del Rewind abre /rewind/aviso: es la misma página, con otra dirección para poder contar cuántas aperturas vinieron del aviso.
+  async rewrites() {
+    return [{ source: "/rewind/aviso", destination: "/rewind" }];
+  },
   async redirects() {
     return [
       {
